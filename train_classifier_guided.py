@@ -7,29 +7,25 @@ from protgen.data import ProteinDataset
 from protgen.data.make_tokens import TokenDataset
 from torch.utils.data import DataLoader
 from protgen.data import AA, FAMILIES, IGNORE_INDEX, special_tokens
+from protgen.models.classifier_guided import Classifier
+from protgen.models.transformer import Transformer
 
-
-#Variables for the model
-VOCAB_SIZE = len(special_tokens) + len(AA)
-DIM_EMBEDDING = 32
-NUM_HIDDEN = 128
-WINDOW_SIZE = 3
 
 #Load the datasets
 train_data = ProteinDataset(path_to_data="./data/train.csv")
 val_data = ProteinDataset(path_to_data="./data/val.csv")
 test_data = ProteinDataset(path_to_data="./data/test.csv")
 
+
 #Create the MLP model 
-mlp = MLP(
-        vocab_size=VOCAB_SIZE,
-        dim_embedding=DIM_EMBEDDING,
-        num_hidden=NUM_HIDDEN,
-        window_size=WINDOW_SIZE
-    )
+transformer = Transformer()
+
+#TODO: change to a trained transformer here
+
+classifier = Classifier(transformer)
 
 #Optimizer function
-optimizer = optim.Adam(mlp.parameters(), lr=0.001)
+optimizer = optim.Adam(classifier.parameters(), lr=0.001)
 
 #Accuracy function
 def accuracy(ys, ts):
@@ -40,16 +36,18 @@ def accuracy(ys, ts):
     # Return counter of correct predictions 
     return float(correct_prediction)
 
+"""
 #Tokenize the datasets
 train_dataset = TokenDataset(train_data, window_size=WINDOW_SIZE)
 val_dataset = TokenDataset(val_data, window_size=WINDOW_SIZE)
 test_dataset = TokenDataset(test_data, window_size=WINDOW_SIZE)
+"""
 
 
 #Create DataLoaders
-train_loader = DataLoader(train_dataset, batch_size=512, shuffle=True)
-val_loader = DataLoader(val_dataset, batch_size=512, shuffle=False)
-test_loader = DataLoader(test_dataset, batch_size=512, shuffle=False)
+train_loader = DataLoader(train_data, batch_size=512, shuffle=True)
+val_loader = DataLoader(val_data, batch_size=512, shuffle=False)
+test_loader = DataLoader(test_data, batch_size=512, shuffle=False)
 
 
 # number of training passses
@@ -65,21 +63,22 @@ for e in range(num_epochs):
     #-----------------TRAINING-----------------------#
 
     print("here")
-    mlp.train()  # set model to training mode
+    classifier.train()  # set model to training mode
 
     batch_train_loss, batch_train_acc, batch_count, num_examples = 0, 0, 0, 0
-    for x_train_batch, targets_train_batch in train_loader:
+
+    for x_train_batch, targets_train_batch, y, _ in train_loader:
         # zeroize accumulated gradients in parameters
         optimizer.zero_grad()
         # predict by running forward pass
-        tr_output = mlp(x_train_batch)
+        tr_output = classifier(x_train_batch)
         # compute cross entropy loss
-        tr_loss = F.cross_entropy(tr_output, targets_train_batch, ignore_index=IGNORE_INDEX)
+        tr_loss = F.cross_entropy(tr_output, y, ignore_index=IGNORE_INDEX)
         # compute gradients given loss
         tr_loss.backward()
         # update the parameters given the computed gradients
         optimizer.step()
-        batch_train_acc += accuracy(tr_output, targets_train_batch)
+        batch_train_acc += accuracy(tr_output, y)
 
         # store training batch loss
         # Cross entropy loss is averaged over the batch, so we multiply by the batch size to get the total loss for the batch
