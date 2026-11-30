@@ -14,16 +14,21 @@ def run_sweep():
     batch_sizes = [16, 32, 64, 128]
     learning_rates = [0.0001, 0.0005, 0.001]
 """
+    NUM_EPOCHS = 50
     embedding_dims = [256]
     hidden_dims = [1024]
     batch_sizes = [16]
-    dim_head = [4,8,16,32,64,128]
+    dim_head = [16]
+    num_blocks = [5]
+    dropout = [0.2, 0.3] #0.1
 
     experiments = list(product(
         embedding_dims,
         hidden_dims,
         batch_sizes,
-        dim_head
+        dim_head,
+        num_blocks,
+        dropout
     ))
 
     print(f"Total experiments: {len(experiments)}")
@@ -32,9 +37,9 @@ def run_sweep():
 
     results = []
 
-    results_file = "results/transformer/sweep_results_heads.csv"
+    results_file = "results/transformer/sweep_results_blocks.csv"
 
-    for i, (emb, hidden, batch, head) in enumerate(experiments):
+    for i, (emb, hidden, batch, head, nblocks, drp) in enumerate(experiments):
 
         print(f"\nExperiment {i+1}/{len(experiments)}")
 
@@ -45,8 +50,11 @@ def run_sweep():
                     dim_embedding=emb,
                     num_hidden=hidden,
                     batch_size=batch,
-                    num_epochs=25,
-                    dim_head=head
+                    num_epochs=NUM_EPOCHS,
+                    dim_head=head,
+                    num_blocks=nblocks,
+                    dropout=drp,
+                    best=False
                 )
             )
 
@@ -59,7 +67,9 @@ def run_sweep():
                 "batch_size": batch,
                 "head_dim": head,
                 "best_val_loss": best_loss,
-                "best_epoch": best_epoch
+                "best_epoch": best_epoch,
+                "nblocks": nblocks,
+                "dropout": drp
             }
 
             results.append(result)

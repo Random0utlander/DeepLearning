@@ -26,6 +26,7 @@ class TrainingDashboard:
         batch,
         total_batches,
         train_loss,
+        plot_variation,
         val_loss=None,
         status="TRAINING"
     ):
@@ -94,6 +95,12 @@ class TrainingDashboard:
             else "--"
         )
 
+        plot_variation = (
+                    f"{plot_variation:.2f}"
+                    if plot_variation is not None
+                    else "--"
+                )
+
         # Dashboard layout
         lines = [
             "=" * 60,
@@ -110,6 +117,7 @@ class TrainingDashboard:
             "",
             f" TRAIN LOSS:      {train_loss_str}",
             f" VALIDATION LOSS: {val_loss_str}",
+            f" VALIDATION VARIATION: {plot_variation}%",
             "",
             f" ELAPSED TIME: {elapsed_str}",
             f" GPU MEMORY: {gpu_memory}",
