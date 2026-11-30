@@ -49,7 +49,7 @@ classifier = Classifier(
     num_hidden=128,
 )
 
-classifier.load_state_dict(best_classifier)
+classifier.load_state_dict(best_classifier["weights"])
 
 #set the model to evaluation mode
 transformer.eval()

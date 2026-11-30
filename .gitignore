@@ -226,9 +226,10 @@ __marimo__/
 results/*
 !results/sequences/
 results/sequences/*
-!results/sequences/mock_data.csv
+!results/sequences/*.csv
 !results/transformer/
 !results/mlp/
+!results/classifier/
 
 # Job logs, but hpc/logs/ itself is kept: LSF opens a job's .out/.err before the script runs, so a
 # missing directory fails the job rather than being created by it, and it has to survive a clone.
