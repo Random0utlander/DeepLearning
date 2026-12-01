@@ -37,10 +37,10 @@ family_unconditional= torch.full((BATCH_SIZE,), 3, dtype=torch.long)
 guidance_w= [0, 1, 2, 4] # introducing w=4 here introduced a bad result, just verify the bad results of a excessive guidance
 
 with torch.no_grad():
-    for family in [0, 1, 2]:
+    for family in [0]:
         family_conditional = torch.full((BATCH_SIZE,), family, dtype=torch.long)
     
-        print(f"In family {family}")
+        print(f"in family {family}")
         for w in guidance_w:
             input = torch.zeros(BATCH_SIZE, MAX_LENGTH, dtype=torch.long)
             input[:,0]=1

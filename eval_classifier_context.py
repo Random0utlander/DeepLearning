@@ -24,7 +24,7 @@ MAX_LENGTH = test_data.max_length
 positions = torch.arange(MAX_LENGTH, device=device)
 
 best_transformer = torch.load(
-    "./src/protgen/models/transformer_best.pt", weights_only=True, map_location=device
+    "./src/protgen/models/transformer_drp02_block5.pt", weights_only=True, map_location=device
 )
 best_classifier = torch.load(
     "./src/protgen/models/classifier.pt", weights_only=True, map_location=device
@@ -37,6 +37,7 @@ transformer = Transformer(
     dim_head=best_transformer["head_dim"],
     dropout=best_transformer["dropout"],
     max_seq_len=MAX_LENGTH,
+    num_blocks=best_transformer["blocks"],
 )
 transformer.load_state_dict(best_transformer["weights"])
 
