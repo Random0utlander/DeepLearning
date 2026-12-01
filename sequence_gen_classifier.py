@@ -1,35 +1,31 @@
+import os
+
 import torch
-from protgen.models.transformer import Transformer
-from protgen.models.classifier_guided import Classifier
-from protgen.data import ProteinDataset
-from protgen.data.make_tokens import TokenDataset
-from torch.utils.data import DataLoader
-from protgen.data import AA, FAMILIES, IGNORE_INDEX, special_tokens
-import matplotlib.pyplot as plt
 import pandas as pd
 
-val_data = ProteinDataset(path_to_data="./data/val.csv")
-val_loader = DataLoader(val_data, batch_size=32)
-BATCH_SIZE = 30
+from protgen.models.transformer import Transformer
+from protgen.models.classifier_guided import Classifier
+from protgen.data import AA, FAMILIES, special_tokens
+
+BATCH_SIZE = 100
 MAX_LENGTH = 129
-Lambda = 0 # Strength of Guidance (0 = Pure Transformer Generation)
+LAMBDAS = [0, 1, 2, 4]
 FAM = 0
-print(f"Generated guided sequence to family to: {FAMILIES[FAM]}")
+CAND_CHUNK = 4
+SEED = 67
+OUT_DIR = "./results/sequences"
 
-# Load the best Transformer model
-best_transformer = torch.load(
-    "./src/protgen/models/transformer_best.pt", weights_only=True
-)
-
-# Load the best Classifier model
-best_classifier = torch.load(
-    "./src/protgen/models/classifier.pt", weights_only=True
-)
-
-
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 VOCAB_SIZE = len(special_tokens) + len(AA)
+CANDIDATES = list(range(2, VOCAB_SIZE))
 
-# Create the Transformer model
+best_transformer = torch.load(
+    "./src/protgen/models/transformer_best.pt", weights_only=True, map_location=device
+)
+best_classifier = torch.load(
+    "./src/protgen/models/classifier.pt", weights_only=True, map_location=device
+)
+
 transformer = Transformer(
     vocab_size=VOCAB_SIZE,
     dim_embedding=best_transformer["dim_embedding"],
@@ -39,87 +35,20 @@ transformer = Transformer(
     max_seq_len=MAX_LENGTH,
 )
 
-# Load the weights of the best model into the Transformer instance
 transformer.load_state_dict(best_transformer["weights"])
 
-#Create the classifier 
 classifier = Classifier(
     backbone=transformer,
-    num_features=best_transformer["dim_embedding"],
-    num_hidden=128,
+    num_features=best_classifier["num_features"],
+    num_hidden=best_classifier["num_hidden"],
 )
-
 classifier.load_state_dict(best_classifier["weights"])
 
-#set the model to evaluation mode
+classifier.to(device).eval()
 transformer.eval()
-
-# Create a BATCH_SIZE*MAX_LENGTH input matrix and first colum to o <BOS> (1)
-input = torch.zeros(BATCH_SIZE, MAX_LENGTH, dtype=int)
-input[:, 0] = 1
-
-transformer.eval()
-x = next(iter(val_loader))[0]            # B x L, starts with BOS, padded with 0
-with torch.no_grad():
-    logits = transformer(x)              # B x L x V
-pred   = logits[:, :-1, :]               # position i-1 predicts...
-target = x[:, 1:]                        # ...token i
-mask   = target != 0                     # ignore PAD
-loss = torch.nn.functional.cross_entropy(pred[mask], target[mask])
-print(loss.item(), loss.exp().item())
-
-x = next(iter(val_loader))[0][:2].clone()
-with torch.no_grad():
-    a = transformer(x)
-    x2 = x.clone(); x2[:, 60:] = 0       # blank out the future
-    b = transformer(x2)
-print((a[:, :59] - b[:, :59]).abs().max())   # must be ~0
-
-# Final Matrix with probabilities for all next amino acids of FAM Batch_size*23
-log_classifier = torch.zeros(BATCH_SIZE, VOCAB_SIZE) 
-
-with torch.no_grad():
-    for i in range(1, MAX_LENGTH):  # index runs from 1 to 128 inclusive
-        print("Column nº",i)
-        output_transformer = transformer(input)  # Re-feed next column
-         
-        for id_amino in range(3,len(AA)+3,1): 
-            classifier_input = input.clone()
-            classifier_input[:,i]= id_amino # Old sequence + current Amino acid
-            logits_next_AA = classifier(classifier_input) # Batch_Size * len(FAMILIES) Probabilities family of current Amino acid string iteration
-            log_next_AA = torch.log_softmax(logits_next_AA, dim=-1)
-            log_classifier[:,id_amino] = log_next_AA[:,FAM] # Selection of guidence family 
-
-        logits_transformer = output_transformer[:, i - 1, :] # Slice at current token prediction (-1 because we dont count the <BOS> column)
-        # Combine probabilites of next token with probabilites of Amino beeing of FAM
-        log_transformer = torch.log_softmax(logits_transformer, dim=-1)
-        
-        logits_guided = log_transformer + Lambda * log_classifier
-        logits_guided[:, :2] = -float("inf")
-
-        probabilities = torch.softmax(
-            logits_guided, dim=1
-        )  # Logits -> Probabilities
-  
-        input[:, i] = torch.multinomial(probabilities, num_samples=1).squeeze(
-            1
-        )  # Sample Column along all sequences and update input
-print(input[0,:])
-
-
-
-# Mask all the positions in front of the first <EOS> (2) 
-is_two = (input == 2).long()
-after_two = (is_two.cumsum(dim=1) - is_two )> 0
-output = input.masked_fill(after_two, 0)
 
 
 def decode(tokens):
-    """Convert a tensor of token ids to a string of letters
-
-    Only the 20 residues have a character: <BOS>, <EOS>, <PAD> and the IGNORE_INDEX of a
-    shifted target are dropped, so decoding either x or x_shifted gives the protein back.
-    """
     total_tokens = list(special_tokens) + list(AA)
     vocab = dict(zip(total_tokens, range(len(total_tokens))))
     idx_to_vocab = {index: token for token, index in vocab.items()}
@@ -131,7 +60,51 @@ def decode(tokens):
     )
 
 
-sequences = [decode(seq) for seq in output]
-pd.DataFrame(sequences, columns=["sequence"]).to_csv(
-    "./results/sequences/guided_generated_sequences.csv", index=False
-)
+def guidance_scores(prefix, i):
+    scores = torch.zeros(BATCH_SIZE, VOCAB_SIZE, device=device)
+    for start in range(0, len(CANDIDATES), CAND_CHUNK):
+        chunk = CANDIDATES[start : start + CAND_CHUNK]
+        n = len(chunk)
+        batch = prefix.unsqueeze(0).repeat(n, 1, 1)
+        batch[:, :, i] = torch.tensor(chunk, device=device)[:, None]
+        batch = batch.reshape(n * BATCH_SIZE, i + 1)
+        lengths = torch.full(
+            (n * BATCH_SIZE,), i + 1, device=device, dtype=torch.long
+        )
+        logits = classifier(batch, lengths=lengths)
+        log_fam = torch.log_softmax(logits, dim=-1)[:, FAM].view(n, BATCH_SIZE)
+        scores[:, chunk] = log_fam.t()
+    return scores
+
+
+os.makedirs(OUT_DIR, exist_ok=True)
+print(f"Guiding towards family {FAM} ({FAMILIES[FAM]}) on {device}")
+
+for Lambda in LAMBDAS:
+    torch.manual_seed(SEED)
+    tokens = torch.zeros(BATCH_SIZE, MAX_LENGTH, dtype=torch.long, device=device)
+    tokens[:, 0] = 1
+
+    with torch.no_grad():
+        for i in range(1, MAX_LENGTH):
+            log_lm = torch.log_softmax(transformer(tokens[:, :i])[:, -1, :], dim=-1)
+
+            if Lambda == 0:
+                log_guided = log_lm
+            else:
+                log_guided = log_lm + Lambda * guidance_scores(tokens[:, : i + 1], i)
+
+            log_guided[:, :2] = -float("inf")
+            probabilities = torch.softmax(log_guided, dim=-1)
+            tokens[:, i] = torch.multinomial(probabilities, num_samples=1).squeeze(1)
+
+    is_eos = (tokens == 2).long()
+    after_eos = (is_eos.cumsum(dim=1) - is_eos) > 0
+    output = tokens.masked_fill(after_eos, 0)
+
+    sequences = [decode(seq) for seq in output.cpu()]
+    path = f"{OUT_DIR}/classifier_guided_fam{FAM}_lambda{Lambda}.csv"
+    pd.DataFrame(sequences, columns=["sequence"]).to_csv(path, index=False)
+
+    mean_length = sum(len(s) for s in sequences) / len(sequences)
+    print(f"lambda={Lambda}: {len(sequences)} sequences, mean length {mean_length:.1f} -> {path}")
