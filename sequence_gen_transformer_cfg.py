@@ -54,6 +54,7 @@ with torch.no_grad():
                 log_prob_uncond = torch.log_softmax(logits_uncond[:, -1, :], dim=-1)
 
                 log_prob_cfg = (1 + w)*log_prob_cond - w*log_prob_uncond
+                log_prob_cfg[:, :2] = -float("inf")
 
                 probabilities = torch.softmax(log_prob_cfg, dim=-1)
 
