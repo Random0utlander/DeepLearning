@@ -4,6 +4,7 @@ from torch import optim
 from protgen.data import ProteinDataset, FAMILIES
 from torch.utils.data import DataLoader
 import math 
+import numpy as np
 import os
 import matplotlib.pyplot as plt
 from protgen.data.make_data import IGNORE_INDEX
@@ -17,7 +18,8 @@ NUM_HIDDEN = 1024
 BATCH_SIZE = 16
 NUM_EPOCHS = 200
 DIM_HEAD = 16
-DROPOUT= 0.1
+DROPOUT= 0.2
+NUM_BLOCKS = 5
 
 #Load the datasets
 train_data = ProteinDataset(path_to_data="./data/train.csv")
@@ -34,7 +36,7 @@ def noam(d_model, warmup):
         return d_model ** -0.5 * min(step ** -0.5, step * warmup ** -1.5)
     return f
 
-def train_transformer(dim_embedding, num_hidden, batch_size,dropout=DROPOUT, dim_head=DIM_HEAD, num_epochs=20,seed =67, best=False):
+def train_transformer(dim_embedding, num_hidden, batch_size,dropout=DROPOUT, dim_head=DIM_HEAD, num_blocks=NUM_BLOCKS, num_epochs=20,seed =67, best=False):
 
     torch.manual_seed(seed) # for reproducibility ;)
 
@@ -95,7 +97,8 @@ def train_transformer(dim_embedding, num_hidden, batch_size,dropout=DROPOUT, dim
         dim_embedding=dim_embedding,
         num_hidden=num_hidden,
         dropout=dropout,
-        dim_head=dim_head
+        dim_head=dim_head,
+        num_blocks=num_blocks
         ).to(device)
 
 
@@ -170,7 +173,8 @@ def train_transformer(dim_embedding, num_hidden, batch_size,dropout=DROPOUT, dim
                     total_batches=len(train_loader),
                     train_loss=train_loss_accumulated / train_token_count,
                     val_loss=val_losses[-1] if val_losses else None,
-                    status="TRAINING"
+                    status="TRAINING",
+                    plot_variation=plot_variation if e > 10 else None,
                 )
 
 
@@ -219,15 +223,16 @@ def train_transformer(dim_embedding, num_hidden, batch_size,dropout=DROPOUT, dim
                                 "epoch": best_epoch,
                                 "dropout": dropout,
                                 "loss": best_val_loss,
-                                "head_dim": dim_head
+                                "head_dim": dim_head,
+                                "num_blocks": num_blocks
                             },
                             ckpt_path,
                         )
-        """print(
-            f"Epoch {e+1}/{num_epochs} | "
-            f"Train loss: {train_losses[-1]:.4f} | "
-            f"Val loss: {val_losses[-1]:.4f}"
-        )"""
+        if e>10:
+            plot_variation = (abs(val_losses[-1] - np.mean(val_losses[:-10]))/val_losses[-1]) *100
+            if plot_variation < 5: 
+                print("Detected no improvement! Stopping traning...") 
+                break
 
 
     print(f"Best validation loss: {best_val_loss:.3f} at epoch {best_epoch}")
@@ -256,6 +261,7 @@ def test_transformer(ckpt_path):
           dim_embedding=ckpt["dim_embedding"],
           num_hidden=ckpt["hidden_units"],
           dim_head=ckpt["head_dim"],
+          num_blocks=ckpt["num_blocks"],
           dropout=ckpt["dropout"]
     )
     
@@ -323,8 +329,10 @@ if __name__ == "__main__":
         num_epochs=NUM_EPOCHS,
         best=True,
         dropout=DROPOUT,
-        dim_head=DIM_HEAD
+        dim_head=DIM_HEAD,
+        num_blocks=NUM_BLOCKS
     )
+    #ckpt_path = "./src/protgen/models/transformer_cfg_best.pt"
     test_loss, test_acc, test_perplexity = test_transformer(ckpt_path)
 
     # -----------------ENTROPY-----------------------#

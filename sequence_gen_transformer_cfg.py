@@ -22,7 +22,8 @@ transformer_cfg = Transformer_cfg(
         num_hidden=best_transformer_cfg["hidden_units"],
         dim_head=best_transformer_cfg["head_dim"],
         dropout=best_transformer_cfg["dropout"],
-        max_seq_len=MAX_LENGTH
+        max_seq_len=MAX_LENGTH,
+        num_blocks=best_transformer_cfg["num_blocks"]
     )
 
 # Load the weights of the best model into the Transformer instance
@@ -34,7 +35,7 @@ transformer_cfg.eval()
 
 
 family_unconditional= torch.full((BATCH_SIZE,), 3, dtype=torch.long)
-guidance_w= [0, 1, 2, 4] # introducing w=4 here introduced a bad result, just verify the bad results of a excessive guidance
+guidance_w= [0, 1, 2, 4] # introducing w=4 here introduced a bad result
 
 with torch.no_grad():
     for family in [0]:
