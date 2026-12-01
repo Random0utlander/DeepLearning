@@ -8,7 +8,7 @@ from protgen.data import ProteinDataset
 from protgen.models.classifier_guided import Classifier
 from protgen.models.transformer import Transformer
 
-NUM_EPOCHS = 15
+NUM_EPOCHS = 30
 BATCH_SIZE = 512
 LEARNING_RATE = 1e-3
 NUM_HIDDEN = 128
@@ -35,7 +35,7 @@ MAX_LENGTH = train_data.max_length
 positions = torch.arange(MAX_LENGTH, device=device)
 
 best_transformer = torch.load(
-    "./src/protgen/models/transformer_best.pt", weights_only=True, map_location=device
+    "./src/protgen/models/transformer_drp02_block5.pt", weights_only=True, map_location=device
 )
 
 transformer = Transformer(
@@ -45,6 +45,7 @@ transformer = Transformer(
     dim_head=best_transformer["head_dim"],
     dropout=best_transformer["dropout"],
     max_seq_len=MAX_LENGTH,
+    num_blocks=best_transformer["blocks"]
 )
 transformer.load_state_dict(best_transformer["weights"])
 
