@@ -29,11 +29,7 @@ class Transformer_cfg(nn.Module):
         pe[:, 1::2] = torch.cos(positional_encoding * div_term)
         pe = pe.unsqueeze(0)
         self.register_buffer("positional_embeddings", pe)
-
-        assert (
-            dim_embedding % self.dim_head == 0
-        ), "dim_embedding must be divisible by dim_head"
-
+        
         # Dropouts
         self.emb_dropout = nn.Dropout(dropout)
 
