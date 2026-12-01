@@ -1,5 +1,5 @@
 Classifier head on frozen transformer_best.pt
-  best epoch              : 14 of 15
-  val loss / acc          : 0.151 / 0.936
-  test loss / acc (clean) : 0.057 / 0.978
-  test loss / acc (prefix): 0.183 / 0.919
+  best epoch              : 30 of 30
+  val loss / acc          : 0.119 / 0.947
+  test loss / acc (clean) : 0.020 / 0.996
+  test loss / acc (prefix): 0.156 / 0.939

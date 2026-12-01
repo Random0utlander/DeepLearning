@@ -33,7 +33,8 @@ transformer = Transformer(
     dim_head=best_transformer["head_dim"],
     dropout=best_transformer["dropout"],
     max_seq_len=MAX_LENGTH,
-)
+    num_blocks=best_transformer["blocks"]
+).to(device)
 
 transformer.load_state_dict(best_transformer["weights"])
 
@@ -46,6 +47,7 @@ classifier.load_state_dict(best_classifier["weights"])
 
 classifier.to(device).eval()
 transformer.eval()
+classifier.eval()
 
 
 def decode(tokens):

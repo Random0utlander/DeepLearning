@@ -127,7 +127,7 @@ class Transformer(nn.Module):
         max_seq_len=129,
         dropout=0.1,
         dim_head=16,
-        num_layers=3,
+        num_blocks=3,
     ):
         # a causal decoder-only multi-head attention Transformer model, I was doing single head attention but the objective is multi.head attention
         # see if it necessary to add dropout in case of overfitting, but for now I will not add it
@@ -147,7 +147,7 @@ class Transformer(nn.Module):
         # Dropouts
         self.emb_dropout = nn.Dropout(dropout)
 
-        self.num_layers = num_layers
+        self.num_blocks = num_blocks
 
         self.transformer_blocks = nn.ModuleList(
             [
@@ -157,7 +157,7 @@ class Transformer(nn.Module):
                     dim_head=dim_head,
                     dropout=dropout,
                 )
-                for _ in range(self.num_layers)
+                for _ in range(self.num_blocks)
             ]
         )
 
