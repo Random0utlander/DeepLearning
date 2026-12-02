@@ -1,0 +1,4 @@
+Best validation loss (mean of conditional and unconditional): 1.423 at epoch 60
+Test Cost: 1.404         Test acc: 0.586         Test perplexity: 4.072
+Unconditional Test Cost: 1.432
+Entropy: 2.834
