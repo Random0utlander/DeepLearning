@@ -12,29 +12,30 @@ val_data = ProteinDataset(path_to_data="./data/val.csv")
 val_loader = DataLoader(val_data, batch_size=32)
 BATCH_SIZE = 200
 MAX_LENGTH = 129
-lambdas = [0, 1, 2, 3, 4] # Strength of Guidance (0 = Pure Transformer Generation)
+lambdas = [0, 1, 2, 3, 4]  # Strength of Guidance (0 = Pure Transformer Generation)
 N_LAMBDAS = len(lambdas)
 FAMS = [0, 1, 2]
 
 
+SEED = 67
+torch.manual_seed(SEED)
+
 VOCAB_SIZE = len(special_tokens) + len(AA)
 
-device = torch.device(
-        "cuda" if torch.cuda.is_available() else "cpu"
-    )
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Running on: {device}")
 
 # Load the best Transformer model. The checkpoints were saved on a GPU, so map_location
 # is needed to load them on a CPU-only machine.
 best_transformer = torch.load(
-    "./src/protgen/models/transformer_drp02_block5.pt", weights_only=True,
-    map_location=device
+    "./src/protgen/models/transformer_drp02_block5.pt",
+    weights_only=True,
+    map_location=device,
 )
 
 # Load the best Classifier model
 best_classifier = torch.load(
-    "./src/protgen/models/classifier.pt", weights_only=True,
-    map_location=device
+    "./src/protgen/models/classifier.pt", weights_only=True, map_location=device
 )
 
 # Create the Transformer model
@@ -45,13 +46,13 @@ transformer = Transformer(
     dim_head=best_transformer["head_dim"],
     dropout=best_transformer["dropout"],
     max_seq_len=MAX_LENGTH,
-    num_blocks=best_transformer["blocks"]
+    num_blocks=best_transformer["blocks"],
 ).to(device)
 
 # Load the weights of the best model into the Transformer instance
 transformer.load_state_dict(best_transformer["weights"])
 
-#Create the classifier
+# Create the classifier
 classifier = Classifier(
     backbone=transformer,
     num_features=best_transformer["dim_embedding"],
@@ -60,7 +61,7 @@ classifier = Classifier(
 
 classifier.load_state_dict(best_classifier["weights"])
 
-#set the model to evaluation mode
+# set the model to evaluation mode
 transformer.eval()
 classifier.eval()
 
