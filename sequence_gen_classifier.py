@@ -14,8 +14,8 @@ BATCH_SIZE = 200
 MAX_LENGTH = 129
 lambdas = [0, 1, 2, 3, 4] # Strength of Guidance (0 = Pure Transformer Generation)
 N_LAMBDAS = len(lambdas)
-FAM = 0
-print(f"Generated guided sequence to family to: {FAMILIES[FAM]}")
+FAMS = [0, 1, 2]
+
 
 VOCAB_SIZE = len(special_tokens) + len(AA)
 
@@ -64,90 +64,92 @@ classifier.load_state_dict(best_classifier["weights"])
 transformer.eval()
 classifier.eval()
 
+for FAM in FAMS:
+    print("generating for family :", FAM)
 
-inputs = torch.zeros(N_LAMBDAS*BATCH_SIZE, MAX_LENGTH, dtype=int, device=device)
-inputs[:, 0] = 1
+    inputs = torch.zeros(N_LAMBDAS*BATCH_SIZE, MAX_LENGTH, dtype=int, device=device)
+    inputs[:, 0] = 1
 
-# One lambda value per generated sequence
-lambda_tensor = torch.tensor(
-    lambdas,
-    dtype=torch.float32,
-    device=device
-).repeat_interleave(BATCH_SIZE).unsqueeze(1)
-
-
-log_classifier = torch.zeros(N_LAMBDAS*BATCH_SIZE, VOCAB_SIZE, device=device)
-
-with torch.no_grad():
-    for i in range(1, MAX_LENGTH):  # index runs from 1 to 128 inclusive
-        output_transformer = transformer(inputs)  # Re-feed next column
-
-        # starts at 2 so that <EOS> is scored by the classifier like any other
-        # candidate; leaving it out gives <EOS> a free 0.0 that lambda then favours
-        for id_amino in range(2,len(AA)+3,1):
-            classifier_input = inputs.clone()
-            classifier_input[:,i]= id_amino # Old sequence + current Amino acid
-            logits_next_AA = classifier(classifier_input) # Batch_Size * len(FAMILIES) Probabilities family of current Amino acid string iteration
-            log_next_AA = torch.log_softmax(logits_next_AA, dim=-1)
-            log_classifier[:,id_amino] = log_next_AA[:,FAM] # Selection of guidence family
-
-        logits_transformer = output_transformer[:, i - 1, :] # Slice at current token prediction (-1 because we dont count the <BOS> column)
-        # Combine probabilites of next token with probabilites of Amino beeing of FAM
-        log_transformer = torch.log_softmax(logits_transformer, dim=-1)
-
-        logits_guided = log_transformer + lambda_tensor * log_classifier
-        logits_guided[:, :2] = -float("inf")
-
-        probabilities = torch.softmax(
-            logits_guided, dim=1
-        )  # Logits -> Probabilities
-
-        inputs[:, i] = torch.multinomial(probabilities, num_samples=1).squeeze(
-            1
-        )  # Sample Column along all sequences and update input
+    # One lambda value per generated sequence
+    lambda_tensor = torch.tensor(
+        lambdas,
+        dtype=torch.float32,
+        device=device
+    ).repeat_interleave(BATCH_SIZE).unsqueeze(1)
 
 
+    log_classifier = torch.zeros(N_LAMBDAS*BATCH_SIZE, VOCAB_SIZE, device=device)
+
+    with torch.no_grad():
+        for i in range(1, MAX_LENGTH):  # index runs from 1 to 128 inclusive
+            output_transformer = transformer(inputs)  # Re-feed next column
+
+            # starts at 2 so that <EOS> is scored by the classifier like any other
+            # candidate; leaving it out gives <EOS> a free 0.0 that lambda then favours
+            for id_amino in range(2,len(AA)+3,1):
+                classifier_input = inputs.clone()
+                classifier_input[:,i]= id_amino # Old sequence + current Amino acid
+                logits_next_AA = classifier(classifier_input) # Batch_Size * len(FAMILIES) Probabilities family of current Amino acid string iteration
+                log_next_AA = torch.log_softmax(logits_next_AA, dim=-1)
+                log_classifier[:,id_amino] = log_next_AA[:,FAM] # Selection of guidence family
+
+            logits_transformer = output_transformer[:, i - 1, :] # Slice at current token prediction (-1 because we dont count the <BOS> column)
+            # Combine probabilites of next token with probabilites of Amino beeing of FAM
+            log_transformer = torch.log_softmax(logits_transformer, dim=-1)
+
+            logits_guided = log_transformer + lambda_tensor * log_classifier
+            logits_guided[:, :2] = -float("inf")
+
+            probabilities = torch.softmax(
+                logits_guided, dim=1
+            )  # Logits -> Probabilities
+
+            inputs[:, i] = torch.multinomial(probabilities, num_samples=1).squeeze(
+                1
+            )  # Sample Column along all sequences and update input
 
 
-def decode(tokens):
-    """Convert a tensor of token ids to a string of letters
-
-    Only the 20 residues have a character: <BOS>, <EOS>, <PAD> and the IGNORE_INDEX of a
-    shifted target are dropped, so decoding either x or x_shifted gives the protein back.
-    """
-    total_tokens = list(special_tokens) + list(AA)
-    vocab = dict(zip(total_tokens, range(len(total_tokens))))
-    idx_to_vocab = {index: token for token, index in vocab.items()}
-    residues = set(AA)
-    return "".join(
-        idx_to_vocab[int(token)]
-        for token in tokens
-        if idx_to_vocab.get(int(token)) in residues
-    )
 
 
-for idx, lam in enumerate(lambdas):
+    def decode(tokens):
+        """Convert a tensor of token ids to a string of letters
 
-    start = idx * BATCH_SIZE
-    end = (idx + 1) * BATCH_SIZE
+        Only the 20 residues have a character: <BOS>, <EOS>, <PAD> and the IGNORE_INDEX of a
+        shifted target are dropped, so decoding either x or x_shifted gives the protein back.
+        """
+        total_tokens = list(special_tokens) + list(AA)
+        vocab = dict(zip(total_tokens, range(len(total_tokens))))
+        idx_to_vocab = {index: token for token, index in vocab.items()}
+        residues = set(AA)
+        return "".join(
+            idx_to_vocab[int(token)]
+            for token in tokens
+            if idx_to_vocab.get(int(token)) in residues
+        )
 
-    output = inputs[start:end].clone()
 
-    # Mask all the positions in front of the first <EOS> (2)
-    is_two = (output == 2).long()
+    for idx, lam in enumerate(lambdas):
 
-    after_two = (is_two.cumsum(dim=1) - is_two) > 0
+        start = idx * BATCH_SIZE
+        end = (idx + 1) * BATCH_SIZE
 
-    output = output.masked_fill(after_two, 0)
+        output = inputs[start:end].clone()
 
-    sequences = [decode(seq) for seq in output]
+        # Mask all the positions in front of the first <EOS> (2)
+        is_two = (output == 2).long()
 
-    pd.DataFrame(
-        sequences,
-        columns=["sequence"]
-    ).to_csv(
-        f"./results/sequences/guided_generated_sequences_lambda{lam}.csv",
-        index=False
-    )
+        after_two = (is_two.cumsum(dim=1) - is_two) > 0
 
-    print(f"Finished lambda = {lam}")
+        output = output.masked_fill(after_two, 0)
+
+        sequences = [decode(seq) for seq in output]
+
+        pd.DataFrame(
+            sequences,
+            columns=["sequence"]
+        ).to_csv(
+            f"./results/sequences/guided_generated_sequences_fam{FAM}_lambda{lam}.csv",
+            index=False
+        )
+
+        print(f"Finished lambda = {lam}")
