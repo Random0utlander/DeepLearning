@@ -14,13 +14,13 @@ def run_sweep():
     batch_sizes = [16, 32, 64, 128]
     learning_rates = [0.0001, 0.0005, 0.001]
 """
-    NUM_EPOCHS = 50
+    NUM_EPOCHS = 25
     embedding_dims = [256]
     hidden_dims = [1024]
     batch_sizes = [16]
     dim_head = [16]
     num_blocks = [5]
-    dropout = [0.2, 0.3] #0.1
+    dropout = [0.1, 0.2, 0.3]
 
     experiments = list(product(
         embedding_dims,
@@ -37,7 +37,7 @@ def run_sweep():
 
     results = []
 
-    results_file = "results/transformer/sweep_results_blocks.csv"
+    results_file = "results/transformer/sweep_results_blocks_1.csv"
 
     for i, (emb, hidden, batch, head, nblocks, drp) in enumerate(experiments):
 
